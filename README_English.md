@@ -1,55 +1,36 @@
-# 231Dictionary v1.3.2 — Windows Korean/English Translator
+# 231Dictionary v1.4.4 — Windows Korean-English Translator
 
-Created by **Lee Sang Il** · Free for personal and business use.
+**Created by Lee Sang Il** · Windows 10/11, 64-bit · Free for personal and business use.
 
-231Dictionary is a Windows 10/11 (64-bit) notification-area translation utility for PowerPoint, selectable-text PDF documents (including supported PDF Craft views), and other supported programs. Online translation is provided by Google Gemini and requires your own Gemini API key.
+231Dictionary translates English ↔ Korean text in supported Windows documents with Google Gemini. A personal Gemini API key is required for online translation.
 
-## Correction in v1.3.2 — Copy the displayed translation
+## Features
 
-- Right-click a completed sentence translation popup to copy **only the translated sentence currently displayed**.
-- Supports English → Korean and Korean → English equally, and excludes the source sentence and glossary.
-- The clipboard operation is completed before right-click processing returns; a clipboard error is shown rather than silently copying nothing.
-- Left-click and drag the popup to reposition it. Existing single-click tray toggle and clipboard preservation are retained.
+- Hover over recognized English words for Korean word meanings.
+- Drag-select a sentence to translate in either direction, with key expressions shown beneath it.
+- Right-click the ordinary sentence-translation popup to copy **only the translated sentence**, not the original or word glossary. Left-drag this popup to move it.
+- Click the Windows tray icon to turn translation on or off; the icon changes color.
+- Use **전체 번역 (Full Translation)** from the tray menu to translate the visible document window and show results over their recognized source text. Backgrounds are black with 30% transparency; compact white text is displayed separately.
+- **Peek at original:** While full-screen translations are displayed, press and hold the **left mouse button outside a translation label**. All full-screen translation labels and their backgrounds temporarily disappear, revealing the original document. Release the button to restore the same results without redoing OCR or Gemini translation. A press that starts inside a translation label does not hide the labels. Press **ESC** to dismiss all labels completely.
+- **Google AI Studio link:** Tray right-click → **Google AI Studio 접속(API 키 생성)** opens https://aistudio.google.com/api-keys in your default web browser. Create a key there, then enter it in **Set / Change Gemini API Key**.
+- **Improved in v1.4.3 — Dense slides:** Capture up to 160 OCR lines instead of the old 60-line ceiling; translate top and bottom sections in alternating batches and retry missing Gemini response entries. Small captions are OCR-upscaled when feasible.
+- **New in v1.4.4 — Working status:** A compact bottom-right badge appears only while full-screen OCR/Gemini translation is running. It shows the OCR or AI translation stage and disappears when results appear or the task is cancelled. The old permanent Full Translation / ESC close badge stays removed.
+- Browser webpages can be excluded while PDFs opened in browsers remain supported. KakaoTalk is excluded. PDF Craft has a text-selection fallback for supported editions.
 
-## From v1.3 — Single-click ON/OFF tray icon
+## Installation
 
-**Left-click the 231Dictionary icon once in the Windows notification area** (the system tray, beside the clock; open `^` if hidden):
+1. Exit an earlier running 231Dictionary from the notification area.
+2. Run `231Dictionary_Installer_v1.4.4.exe` (or extract it from the ZIP and run it).
+3. For first-time setup, use **Google AI Studio 접속(API 키 생성)** and sign in with your Google account to create a Gemini API key.
+4. Return to 231Dictionary, select **Set / Change Gemini API Key**, and enter the API key; enable **Allow Online Translation**.
+5. Open a supported PowerPoint or PDF document and choose **전체 번역 (Full Translation)** from the tray menu.
+6. To compare with the original, hold the left mouse button anywhere **outside translation cards**; release to resume translations; press **ESC** to end full translation.
 
-- **Teal / colored icon:** translation is **ON**. Word tooltips and drag-selection translation are enabled.
-- **Gray icon:** translation is **OFF**. Both word tooltips and sentence translation are paused.
-- Click it again to restore translation. The icon and its hover description update immediately.
-- Your ON/OFF preference is remembered when you exit and relaunch the program.
-- **Right-click** still opens the options menu. The checked status of **Enable / Disable Word Tooltips** remains synchronized with the icon. The existing options menu uses the same toggle.
+Previous encrypted Gemini API keys and user settings remain intact during updates.
 
-The toggle does not remove your encrypted Gemini API key, change online-translation consent, or change browser exclusions.
+## Security and limitations
 
-## Existing functions retained
-
-- Hover over an English word for its meaning when supported.
-- Drag-select an English sentence to translate it into Korean; view important English words and expressions underneath.
-- Drag-select a Korean sentence to translate it into English; view key English expressions with Korean explanations.
-- Preserve source line breaks when text selection provides them.
-- Right-click a **sentence translation popup** to copy the *currently displayed Korean or English translation only*, without the source sentence or glossary.
-- Left-click and drag the popup to move it; keep the popup visible while the mouse is inside it.
-- Exclude KakaoTalk. Optionally disable ordinary browser pages while allowing recognized browser PDFs.
-- Attempt PDF Craft text selection by its program-aware selection/clipboard path.
-
-## Installation / updating
-
-1. Exit the running 231Dictionary from its notification-area menu (**Exit**).
-2. Run `231Dictionary_Installer_v1.3.2.exe`, or extract `231Dictionary_v1.3.2_Installer.zip` and run the EXE inside.
-3. Restart 231Dictionary; its notification-area icon shows the current translation state (teal = ON; gray = OFF).
-4. Left-click once to toggle. Right-click for the options menu.
-5. For first-time use, choose **Set / Change Gemini API Key** from the right-click menu and register your own Google AI Studio API key. Ensure **Allow Online Translation** is enabled.
-
-The toggle state is saved at `%LOCALAPPDATA%\231Dictionary\translation_enabled_v1.txt`. Existing Gemini API credentials and other preferences are preserved.
-
-## Security and limits
-
-Selected text may be sent to Google Gemini. Do not translate confidential, personal, or restricted information without organizational authorization. Comply with your organization's software installation policy.
-
-Unsigned Windows EXEs can trigger Microsoft Defender SmartScreen even when distributed in ZIP files. ZIP packaging is not a security certification.
-
-The Windows GUI and tray callbacks cannot be executed directly in the Linux build environment. Go unit tests and Windows x64 cross-compilation passed; **test real tray click, color change, Explorer behavior, and translation on a Windows machine before wider distribution**.
-
-Third-party attribution is in `LICENSE_MIT_MouseTooltipTranslator.txt`; the About dialog does not claim MIT for the program itself.
+- Full Translation uses local OCR to read visible text and sends the recognized **text** (not the screenshot) to Google Gemini. Do not use on confidential, personal or restricted documents without authorization. Follow your organization's AI and security policies.
+- The installer is unsigned; Microsoft SmartScreen or your employer's endpoint protection may display warnings. ZIP packaging does not bypass security checks.
+- OCR alignment, hover/drag input and mouse-peek behavior depend on Windows application behavior. Go tests and Windows cross-build were run, but actual Windows UI interaction was **not tested on a Windows PC** in this environment.
+- See `LICENSE_231Dictionary_English.txt` and `LICENSE_MIT_MouseTooltipTranslator.txt` for applicable permissions and third-party notices.

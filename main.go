@@ -164,6 +164,7 @@ const (
 	CMD_OPEN_WEB         = 218
 	CMD_SOURCE_INFO      = 219
 	CMD_GEMINI_KEY       = 220
+	CMD_AI_STUDIO        = 231
 	WM_GEMINI_KEY_PROMPT = WM_APP + 17
 	MB_YESNO             = 0x4
 	MB_ICONQUESTION      = 0x20
@@ -247,16 +248,17 @@ type notifyIconData struct {
 }
 
 type workerAnswer struct {
-	Sentence  string  `json:"sentence"`
-	OK        bool    `json:"ok"`
-	Word      string  `json:"word"`
-	Backend   string  `json:"backend"`
-	OCR       bool    `json:"ocr"`
-	OCRError  string  `json:"ocrError"`
-	Available string  `json:"available"`
-	Count     int     `json:"count"`
-	Distance  float64 `json:"distance"`
-	Error     string  `json:"error"`
+	Sentence  string          `json:"sentence"`
+	Lines     []ScreenOCRLine `json:"lines"`
+	OK        bool            `json:"ok"`
+	Word      string          `json:"word"`
+	Backend   string          `json:"backend"`
+	OCR       bool            `json:"ocr"`
+	OCRError  string          `json:"ocrError"`
+	Available string          `json:"available"`
+	Count     int             `json:"count"`
+	Distance  float64         `json:"distance"`
+	Error     string          `json:"error"`
 }
 type hoverResult struct {
 	Generation             uint64
@@ -413,7 +415,7 @@ func addShortcut() error {
 	return cmd.Run()
 }
 func installSelf() {
-	if callMessage("Install or update 231Dictionary v1.3.2?\n\nHover over an English word to view its meaning.\nDrag-select English or Korean sentences for Gemini translation, with source line breaks preserved.\nOrdinary browser web pages are excluded, but PDFs in browsers are supported.\nKakaoTalk is always excluded.\nYour saved Gemini API key and preferences will be retained.\n\nCreated by Lee Sang Il. Free for personal and business use.", MB_YESNO|MB_ICONQUESTION) != IDYES {
+	if callMessage("Install or update 231Dictionary v1.4.4?\n\nHover over an English word to view its meaning.\nDrag-select English or Korean sentences for Gemini translation, with source line breaks preserved.\nNew: tray > Full Translation overlays bilingual translations on the current document window; ESC clears them.\nOrdinary browser web pages are excluded, but PDFs in browsers are supported.\nKakaoTalk is always excluded.\nYour saved Gemini API key and preferences will be retained.\n\nCreated by Lee Sang Il. Free for personal and business use.", MB_YESNO|MB_ICONQUESTION) != IDYES {
 		return
 	}
 	exe, err := os.Executable()
@@ -498,27 +500,27 @@ func installSelf() {
 	launch := exec.Command(exePath(), "-run")
 	launch.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	if err = launch.Start(); err != nil {
-		callMessage("Installed files, but failed to launch v1.3.2: "+err.Error(), MB_ICONWARNING)
+		callMessage("Installed files, but failed to launch v1.4.4: "+err.Error(), MB_ICONWARNING)
 		return
 	}
 	ready := false
 	for tries := 0; tries < 50; tries++ {
 		b, e := os.ReadFile(readyPath())
-		if e == nil && strings.HasPrefix(string(b), "v1.3.2 ") {
+		if e == nil && strings.HasPrefix(string(b), "v1.4.4 ") {
 			ready = true
 			break
 		}
 		time.Sleep(120 * time.Millisecond)
 	}
 	if !ready {
-		callMessage("The update files were copied, but the newly installed v1.3.2 app could not be confirmed running.\n\nExit the existing app and reinstall, or check your security software.\n\nDiagnostic log: "+logPath(), MB_ICONWARNING)
+		callMessage("The update files were copied, but the newly installed v1.4.4 app could not be confirmed running.\n\nExit the existing app and reinstall, or check your security software.\n\nDiagnostic log: "+logPath(), MB_ICONWARNING)
 		return
 	}
 	keyNote := "If you have already saved your Gemini API key, you do not need to enter it again."
 	if !geminiKeyRegistered() {
 		keyNote = "Gemini API key not configured. Use Set / Change Gemini API Key in the system tray."
 	}
-	callMessage("231Dictionary v1.3.2 installed successfully!\n\nSelected sentences are translated in both directions (English/Korean), preserving source line breaks.\nKey terms and expressions appear below the translation.\nBrowser web pages are excluded by default, browser PDFs are permitted, and KakaoTalk is always excluded.\n"+keyNote+"\n\nCreated by Lee Sang Il. Free for personal and business use.", MB_ICONINFORMATION)
+	callMessage("231Dictionary v1.4.4 installed successfully!\n\nSelected sentences are translated in both directions (English/Korean), preserving source line breaks.\nKey terms and expressions appear below the translation.\nBrowser web pages are excluded by default, browser PDFs are permitted, and KakaoTalk is always excluded.\n"+keyNote+"\n\nCreated by Lee Sang Il. Free for personal and business use.", MB_ICONINFORMATION)
 }
 func uninstallSelf() {
 	if callMessage("Uninstall 231Dictionary?\n\nThis also removes the startup entry and the Start Menu shortcut.", MB_YESNO|MB_ICONQUESTION) != IDYES {
@@ -537,7 +539,6 @@ func uninstallSelf() {
 }
 
 func makeWindow() error {
-	pDPIAware.Call()
 	cls := ptr("231DictionaryWindow")
 	instance, _, _ := pGetModuleHandle.Call(0)
 	initializeTrayIcons()
@@ -581,6 +582,17 @@ func makeWindow() error {
 	}
 	return nil
 }
+
+// openGeminiAIStudio launches the user's default browser directly from the tray.
+// No credential is embedded in the URL or transferred from the application.
+func openGeminiAIStudio() {
+	const url = "https://aistudio.google.com/api-keys"
+	r, _, _ := pShellExecute.Call(0, uintptr(unsafe.Pointer(ptr("open"))), uintptr(unsafe.Pointer(ptr(url))), 0, 0, 1)
+	if r <= 32 {
+		callMessage("Could not open Google AI Studio in your default browser.\n\nOpen this URL manually:\n"+url, MB_ICONWARNING)
+	}
+}
+
 func addTray() {
 	var ni notifyIconData
 	fillTrayNotification(&ni, NIF_MESSAGE|NIF_ICON|NIF_TIP)
@@ -603,6 +615,7 @@ func menu() {
 		flag |= MF_CHECKED
 	}
 	pAppendMenu.Call(m, flag, CMD_TOGGLE, uintptr(unsafe.Pointer(ptr("Enable / Disable Word Tooltips"))))
+	pAppendMenu.Call(m, MF_STRING, CMD_FULL_TRANSLATION, uintptr(unsafe.Pointer(ptr("전체 번역 (Full Translation)"))))
 	pAppendMenu.Call(m, MF_STRING, CMD_SHORTCUT_CONFIG, uintptr(unsafe.Pointer(ptr(shortcutMenuLabel()))))
 	if currentShortcut.Display != "" {
 		pAppendMenu.Call(m, MF_STRING, CMD_SHORTCUT_CLEAR, uintptr(unsafe.Pointer(ptr("Remove Toggle Shortcut"))))
@@ -615,6 +628,7 @@ func menu() {
 	pAppendMenu.Call(m, MF_STRING, CMD_INFO, uintptr(unsafe.Pointer(ptr("Help and Status"))))
 	pAppendMenu.Call(m, MF_STRING, CMD_ABOUT, uintptr(unsafe.Pointer(ptr("About / Author / License"))))
 	pAppendMenu.Call(m, MF_STRING, CMD_GEMINI_KEY, uintptr(unsafe.Pointer(ptr("Set / Change Gemini API Key"))))
+	pAppendMenu.Call(m, MF_STRING, CMD_AI_STUDIO, uintptr(unsafe.Pointer(ptr("Google AI Studio 접속(API 키 생성)"))))
 	// Browser exclusion affects both 0.2s word tooltip and drag selection.
 	browserFlag := uintptr(MF_STRING)
 	if browserExclusion {
@@ -636,6 +650,8 @@ func menu() {
 	switch cmd {
 	case CMD_TOGGLE:
 		toggleTooltipsFromMenuOrShortcut()
+	case CMD_FULL_TRANSLATION:
+		startFullScreenTranslation()
 	case CMD_SHORTCUT_CONFIG:
 		openShortcutDialog()
 	case CMD_SHORTCUT_CLEAR:
@@ -650,6 +666,8 @@ func menu() {
 		showAbout()
 	case CMD_GEMINI_KEY:
 		openGeminiKeyDialog()
+	case CMD_AI_STUDIO:
+		openGeminiAIStudio()
 	case CMD_BROWSER_EXCLUDE:
 		if err := setBrowserExclusion(!browserExclusion); err != nil {
 			callMessage("Failed to save browser setting: "+err.Error(), MB_ICONWARNING)
@@ -708,7 +726,7 @@ func menu() {
 	}
 }
 func showAbout() {
-	callMessage("231Dictionary v1.3.2\n\nCreated by Lee Sang Il (independent developer)\nFree for personal and business use\n\nFeatures:\n- Hover over English words for Gemini-powered word meanings.\n- Drag-select English/Korean sentences for two-way translation.\n- Preserve source line breaks and show key terms.\n- Exclude ordinary web pages (allow PDFs in browsers).\n- Always exclude KakaoTalk, including its chat windows.\n\nYour Gemini API key is encrypted for your Windows user account.\nSelected text may be sent to Google Gemini. Do not select confidential information.\n\nThis is not official TDM software.", MB_ICONINFORMATION)
+	callMessage("231Dictionary v1.4.4\n\nCreated by Lee Sang Il (independent developer)\nFree for personal and business use\n\nFeatures:\n- Hover over English words for Gemini-powered word meanings.\n- Drag-select English/Korean sentences for two-way translation.\n- Right-click tray and select Full Translation to display all visible text translations. Hold left mouse outside the labels to temporarily reveal the source; release to restore. Press ESC to close.\n- Open Google AI Studio API-key page from the tray menu.\n- Preserve source line breaks and show key terms.\n- Exclude ordinary web pages (allow PDFs in browsers).\n- Always exclude KakaoTalk, including its chat windows.\n\nYour Gemini API key is encrypted for your Windows user account.\nSelected text may be sent to Google Gemini. Do not select confidential information.\n\nThis is not official TDM software.", MB_ICONINFORMATION)
 }
 func showInfo() {
 	tooltipState := "On"
@@ -734,10 +752,14 @@ func showInfo() {
 			shortcutState += " (unavailable; change shortcut)"
 		}
 	}
-	callMessage("231Dictionary v1.3.2\n\nWord tooltips: "+tooltipState+"\nToggle shortcut: "+shortcutState+"\nGemini API key: "+keyState+"\nOnline sentence translation: "+onlineState+"\nBrowser exclusion: "+browserState+"\nKakaoTalk exclusion: Always on\n\n1. Hover over an English word for its meaning.\n2. Drag-select English or Korean text for translation with key terms.\n3. In PowerPoint, select text inside a text box; in PDF, use the text-selection tool.\n4. Your API key is verified when it is saved.\n\nCreated by Lee Sang Il", MB_ICONINFORMATION)
+	callMessage("231Dictionary v1.4.4\n\nWord tooltips: "+tooltipState+"\nToggle shortcut: "+shortcutState+"\nGemini API key: "+keyState+"\nOnline sentence translation: "+onlineState+"\nBrowser exclusion: "+browserState+"\nKakaoTalk exclusion: Always on\n\n1. Hover over an English word for its meaning.\n2. Drag-select English or Korean text for translation with key terms.\n3. Choose Full Translation; hold left mouse outside any label to peek at the original and release to restore. ESC clears translations.\n4. Use Google AI Studio 접속(API 키 생성) in the tray to get an API key.\n5. In PowerPoint, select text inside a text box; in PDF, use the text-selection tool.\n6. Your API key is verified when it is saved.\n\nCreated by Lee Sang Il", MB_ICONINFORMATION)
 }
 
 func windowProc(hwnd, message, wp, lp uintptr) uintptr {
+	if (hwnd == screenHWND || hwnd == screenTextHWND) && message == WM_PAINT {
+		paintScreenTranslation(hwnd)
+		return 0
+	}
 	if result, handled := handleShortcutWindowMessage(hwnd, message, wp, lp); handled {
 		return result
 	}
@@ -774,7 +796,20 @@ func windowProc(hwnd, message, wp, lp uintptr) uintptr {
 		case WM_SENTENCE_TRANSLATED:
 			handleSentenceTranslation()
 			return 0
+		case WM_SCREEN_TRANSLATED:
+			applyScreenWorkerResult()
+			return 0
+		case WM_SCREEN_PROGRESS:
+			applyScreenProgressMessage(screenProgressPhase(wp), uint64(lp))
+			return 0
+		case WM_SCREEN_CLOSE:
+			closeScreenTranslation()
+			return 0
 		case WM_HOTKEY:
+			if wp == overlayEscHotkeyID {
+				closeScreenTranslation()
+				return 0
+			}
 			if registeredShortcutID != 0 && wp == registeredShortcutID {
 				toggleTooltipsFromMenuOrShortcut()
 			} else if wp == 1 {
@@ -804,6 +839,7 @@ func windowProc(hwnd, message, wp, lp uintptr) uintptr {
 			}
 			return 0
 		case WM_DESTROY:
+			closeScreenTranslation()
 			unhookToggleShortcut()
 			pUnregisterHotKey.Call(mainHWND, 1)
 			cleanupTray()
@@ -896,6 +932,10 @@ func near(a, b point) bool {
 	return dx <= 4 && dy <= 4
 }
 func onTimer() {
+	rememberScreenForeground()
+	if screenTranslationTimer() {
+		return
+	}
 	if !active {
 		hide231Dictionary()
 		return
@@ -1204,7 +1244,12 @@ func (w *ocrWorker) readRequest(req map[string]any) (workerAnswer, error) {
 	select {
 	case answer := <-answerCh:
 		line, err = answer.line, answer.err
-	case <-time.After(10 * time.Second):
+	case <-time.After(func() time.Duration {
+		if req["mode"] == "screen" {
+			return 35 * time.Second
+		}
+		return 10 * time.Second
+	}()):
 		w.stop()
 		return workerAnswer{}, errors.New("OCR processing timed out")
 	}
@@ -1413,14 +1458,30 @@ func startOCRSelftest() {
 		pPostMessage.Call(mainHWND, WM_TEST_RESULT, 0, 0)
 	}()
 }
+
+// Keep both GDI screenshots and WinRT OCR overlay positions in physical
+// monitor pixels, including secondary monitors with a different DPI scale.
+func configureDPIAwareness() {
+	dpiConfigured := false
+	if proc := user32.NewProc("SetProcessDpiAwarenessContext"); proc.Find() == nil {
+		if ok, _, _ := proc.Call(^uintptr(3)); ok != 0 { // PER_MONITOR_AWARE_V2 (-4)
+			dpiConfigured = true
+		}
+	}
+	if !dpiConfigured {
+		pDPIAware.Call()
+	}
+}
+
 func main() {
 	runtime.LockOSThread()
+	configureDPIAwareness()
 	if len(os.Args) > 1 && os.Args[1] == "-set-gemini-key" {
 		runGeminiKeyRegistrationStandalone()
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-version" {
-		callMessage("231Dictionary v1.3.2\nCreated by Lee Sang Il\nFree for personal and business use", MB_ICONINFORMATION)
+		callMessage("231Dictionary v1.4.4\nCreated by Lee Sang Il\nFree for personal and business use", MB_ICONINFORMATION)
 		return
 	}
 	if len(os.Args) > 1 && os.Args[1] == "-uninstall" {
@@ -1458,8 +1519,8 @@ func main() {
 	lastMoved = time.Now()
 	prepareDictionary()
 	// Installer checks this only after makeWindow() has created the tray UI.
-	_ = os.WriteFile(readyPath(), []byte(fmt.Sprintf("v1.3.2 %d %s", os.Getpid(), time.Now().Format(time.RFC3339Nano))), 0644)
-	appendDiagnostic(fmt.Sprintf("v1.3.2 initialized; offline dictionary=%d; OCR worker starting", len(builtinDict)))
+	_ = os.WriteFile(readyPath(), []byte(fmt.Sprintf("v1.4.4 %d %s", os.Getpid(), time.Now().Format(time.RFC3339Nano))), 0644)
+	appendDiagnostic(fmt.Sprintf("v1.4.4 initialized; offline dictionary=%d; OCR worker starting", len(builtinDict)))
 	if !geminiKeyRegistered() {
 		pPostMessage.Call(mainHWND, WM_GEMINI_KEY_PROMPT, 0, 0)
 	}
@@ -1482,8 +1543,19 @@ func main() {
 		pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
 		pDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
 	}
+	closeScreenTranslation()
 	if ocrEngine != nil {
 		ocrEngine.stop()
+	}
+	for _, obj := range []uintptr{screenBrushKey, screenBrushDark} {
+		if obj != 0 {
+			pDeleteObject.Call(obj)
+		}
+	}
+	for _, font := range screenItemFonts {
+		if font != 0 {
+			pDeleteObject.Call(font)
+		}
 	}
 	disposeTrayIcons()
 	for _, obj := range []uintptr{fontWord, fontMeaning, brushBG, brushBorder} {

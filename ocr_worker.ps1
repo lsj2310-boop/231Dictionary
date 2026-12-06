@@ -58,6 +58,19 @@ try {
     $script:winReady = $true
 } catch { $script:winError = [string]$_.Exception.Message }
 
+# A second OCR engine is necessary: the default English engine does not
+# reliably recognize Hangul. TryCreateFromLanguage returns $null if the
+# Korean OCR language capability is not installed in Windows Settings.
+$script:engineKorean = $null
+$script:koreanOCRError = ''
+try {
+    $korean = [Windows.Globalization.Language]::new('ko-KR')
+    $script:engineKorean = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($korean)
+    if ($null -eq $script:engineKorean) {
+        $script:koreanOCRError = 'Korean Windows OCR language pack not installed'
+    }
+} catch { $script:koreanOCRError = [string]$_.Exception.Message }
+
 function Await-WinRT($operation,[type]$resultType) {
     $method = $script:asTask.MakeGenericMethod($resultType)
     $task = $method.Invoke($null,@($operation))
@@ -397,6 +410,54 @@ function Read-TesseractText([string]$path) {
     } catch { return '' }
 }
 
+
+# Read ALL visible text lines from a one-shot screenshot, retaining screen
+# relative OCR rectangles. No clipboard reads/writes, keyboard injection,
+# browser data access, or persistence of the screenshot after the Go caller
+# deletes its temporary PNG.
+function Read-ScreenLines([string]$path) {
+    $script:lastOcrFailure = ''
+    $lines = New-Object System.Collections.ArrayList
+    $stream = $null; $bitmap = $null
+    try {
+        $file = Await-WinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
+        $stream = Await-WinRT ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        $decoder = Await-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
+        $bitmap = Await-WinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+        $engines = @()
+        if ($script:winReady -and $null -ne $script:engine) {
+            $engines += @{tag='en';engine=$script:engine}
+        }
+        if ($null -ne $script:engineKorean) {
+            $engines += @{tag='ko';engine=$script:engineKorean}
+        }
+        foreach ($entry in $engines) {
+            $ocr = Await-WinRT ($entry.engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
+            foreach ($row in $ocr.Lines) {
+                $words = @($row.Words)
+                if ($words.Count -eq 0) { continue }
+                $lx=1.0e12; $ly=1.0e12; $rx=0.0; $by=0.0
+                foreach ($word in $words) {
+                    $rect = $word.BoundingRect
+                    $lx=[Math]::Min($lx,[double]$rect.X)
+                    $ly=[Math]::Min($ly,[double]$rect.Y)
+                    $rx=[Math]::Max($rx,([double]$rect.X+[double]$rect.Width))
+                    $by=[Math]::Max($by,([double]$rect.Y+[double]$rect.Height))
+                }
+                if ($rx -le $lx -or $by -le $ly) {continue}
+                [void]$lines.Add(@{text=([string]$row.Text).Trim(); x=$lx; y=$ly; w=($rx-$lx); h=($by-$ly);lang=[string]$entry.tag})
+            }
+        }
+        return $lines.ToArray()
+    } catch {
+        $script:lastOcrFailure = 'screen OCR: ' + [string]$_.Exception.Message
+        return $lines.ToArray()
+    } finally {
+        if ($null -ne $bitmap) { try { $bitmap.Dispose() } catch {} }
+        if ($null -ne $stream) { try { $stream.Dispose() } catch {} }
+    }
+}
+
 while ($null -ne ($line = [Console]::ReadLine())) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     try {
@@ -407,6 +468,23 @@ while ($null -ne ($line = [Console]::ReadLine())) {
             continue
         }
         $path = [string]$req.path
+        if ([string]$req.mode -eq 'screen') {
+            if (-not $path -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+                Emit-Answer @{ok=$false;backend='screen-ocr';error='Screen image is unavailable';lines=@()}
+                continue
+            }
+            $screenLines = @(Read-ScreenLines $path)
+            $screenError = ''
+            if ($screenLines.Count -eq 0) {
+                $screenError = $script:lastOcrFailure
+                if (-not $screenError -and $null -eq $script:engineKorean -and -not $script:winReady) {
+                    $screenError = 'Windows English/Korean OCR capabilities are unavailable'
+                }
+            }
+            Emit-Answer @{ok=$true;backend='windows-screen-ocr';error=$screenError;lines=$screenLines;
+                available=($avail+';KoreanOCR='+[bool]($script:engineKorean));ocr=$script:winReady;ocrError=$script:koreanOCRError}
+            continue
+        }
         if ([string]$req.mode -eq 'selection') {
             $script:lastSelectionError = ''
             $expectedWindow=[int64]$req.foregroundHwnd

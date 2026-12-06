@@ -136,6 +136,9 @@ func unhookToggleShortcut() {
 }
 
 func toggleTooltipsFromMenuOrShortcut() {
+	if screenIsActive() {
+		closeScreenTranslation()
+	}
 	active = !active
 	// Existing recognition/translation requests must not show a stale tooltip
 	// when the user switches the feature off and quickly on again.

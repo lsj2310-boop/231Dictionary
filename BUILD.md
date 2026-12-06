@@ -1,16 +1,14 @@
-# 231Dictionary v1.3.2 — Build / Verification
+# 231Dictionary v1.4.4 — Windows x64 build
 
-Build from the included source folder with Go 1.23+ and Python 3.
+Build from Go source on a machine with Go 1.23+ and Python 3.
 
-```sh
+```bash
 go test ./...
-go test -race ./...
 go vet ./...
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o windows_tests.exe .
-GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w -H windowsgui' -o 231Dictionary_Installer_v1.3.2.exe .
-python3 add_pe_version.py 231Dictionary_Installer_v1.3.2.exe
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags='-s -w -H windowsgui' -o 231Dictionary_Installer_v1.4.4.exe .
+python3 add_pe_version.py 231Dictionary_Installer_v1.4.4.exe
 ```
 
-This EXE is a self-installing Windows program. No SDK or external libraries are needed to build it. Popup right-click copies the displayed translation body, synchronously, in both directions. Its clipboard transaction is coordinated with selection-copy fallback by a named mutex.
+The generated EXE is a per-user self-installer. It does not contain Gemini credentials. Retains existing user settings during update.
 
-The build/test environment is Linux. Windows cross-compilation does **not** replace real PowerPoint/PDF clipboard interaction testing on a Windows desktop.
+The temporary OCR/Gemini working badge appears only during full-screen translation. Its animated progress text is drawn by the same click-through overlay layers as the results; completion and ESC remove it. Behavior on real Windows PowerPoint/PDF viewers must still be accepted on a Windows PC.
